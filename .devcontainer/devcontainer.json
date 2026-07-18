@@ -12,11 +12,10 @@
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers/features/sshd:1": { "version": "latest" }
   },
-  "postCreateCommand": "bash -lc 'npm install -g @earendil-works/pi-coding-agent@latest 2>&1 | tail -3; source ~/.acode-env 2>/dev/null; echo POSTCREATE_OK; node --version; java -version 2>&1; gradle --version 2>&1 | grep ^Gradle; gh auth status 2>&1 | grep -i logged; pi --version 2>&1 | head -1'",
-  "remoteEnv": {
-    "ANDROID_HOME": "/workspaces/acode-termux-ide/.android-sdk"
+  "containerEnv": {
+    "ANDROID_HOME": "/home/vscode/.android-sdk",
+    "ANDROID_SDK_ROOT": "/home/vscode/.android-sdk",
+    "PATH": "/home/vscode/.android-sdk/cmdline-tools/latest/bin:/home/vscode/.android-sdk/platform-tools:/usr/local/share/nvm/versions/node/v22.23.1/bin:${PATH}"
   },
-  "customizations": {
-    "vscode": { "extensions": ["vscjava.vscode-java-pack"] }
-  }
+  "postCreateCommand": "bash -lc '\nset -e\nexport ANDROID_HOME=$HOME/.android-sdk\nexport PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH\n# Install Android SDK if missing (Termux/Acode need: sdk 36, build-tools 36, ndk 29)\nif [ ! -x $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager ]; then\n  mkdir -p $ANDROID_HOME/cmdline-tools\n  cd /tmp\n  curl -sSL -o /tmp/clt.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip\n  unzip -q /tmp/clt.zip -d /tmp/cltunpack\n  rm -rf $ANDROID_HOME/cmdline-tools/latest\n  mv /tmp/cltunpack/cmdline-tools $ANDROID_HOME/cmdline-tools/latest\nfi\nyes | sdkmanager --licenses >/dev/null 2>&1 || true\nsdkmanager \"platform-tools\" \"platforms;android-36\" \"build-tools;36.0.0\" \"ndk;29.0.14206865\" >/tmp/sdk-install.log 2>&1 || echo \"SDK install completed with warnings\"\n# Install pi CLI (pi-coding-agent needs node>=22)\nnpm install -g @earendil-works/pi-coding-agent@latest >/tmp/pi-install.log 2>&1 || echo \"pi install warning\"\n# Final report\necho POSTCREATE_OK\necho \"node=$(node --version) java=$(java -version 2>&1 | head -1) pi=$(pi --version 2>&1 | head -1)\"\nsdkmanager --list_installed 2>&1 | tail -8\n'"
 }
