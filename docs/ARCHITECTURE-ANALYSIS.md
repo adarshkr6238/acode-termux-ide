@@ -153,3 +153,94 @@ If 4.1 succeeds, **4.2** = scaffold the `acode-terminal` Cordova plugin repo-loc
 under `plugins/acode-terminal/`, drop in the two prebuilt Termux AARs, wire the
 Java bridge per §3.1, build an APK, and verify `*.aar`/`libtermux.so` end up
 inside it.
+
+---
+
+## 5. Step 4.1 — Acode full APK build verified (ground truth)
+
+Following Acode's own CI recipe (`nightly-build.yml`) inside the Codespace, with
+JDK upgraded to Temurin 21.0.11 (the devcontainer now defaults to JDK 21 — see
+commit `b4dd9e6`).
+
+### 5.1 Build commands run (exactly Acode's CI steps)
+```bash
+cd upstream/Acode
+export ANDROID_HOME=$HOME/.android-sdk
+export JAVA_HOME=/usr/local/sdkman/candidates/java/current
+npm install --no-audit --no-fund       # Step 1
+npm install -g cordova                 # Step 2  (cordova 13.0.0)
+npm run setup                          # Step 3  (utils/setup.js)
+node utils/storage_manager.mjs y       # per-CI pre-build
+npm run build paid dev apk             # Step 4
+```
+
+### 5.2 Measured results
+| Step | Wall time | Disk delta | Notes |
+|---|---|---|---|
+| `npm install` | 35s | +716 MB | 1419 packages, node_modules |
+| `npm install -g cordova` | 37s | ~+100 MB | cordova 13.0.0 |
+| `npm run setup` (cordova platform add + 19 plugins) | 144s | ~+100 MB | Cordova Android 15 platform; 19 bundled plugins installed |
+| `npm run build paid dev apk` (rspack + cordova build) | **302s** | ~+1 GB | Gradle 8.14.2 "BUILD SUCCESSFUL in 4m 27s" |
+| **Total** | **~7 min** | 5.9→8.0 GB used (24 GB free) | ✅ APK emitted |
+
+### 5.3 APK artifact
+- Path: `platforms/android/app/build/outputs/apk/debug/app-debug.apk`
+- Size: **37,391,522 bytes (~37 MB)**
+- SHA256: `ea39bd7a114eb3091a3c09858b4ff8b6bb659bf151909c1c77eaca6c19cf17e5`
+- ABIs shipped: `arm64-v8a`, `armeabi-v7a`, `x86_64` (Acode builds all three — our plugin must too)
+- 16 DEX files
+- Native libs present (per ABI, from the existing `proot` plugin): `libaxs.so`,
+  `libproot-xed.so`, `libproot.so`, `libproot32.so`, `libtalloc.so`.
+- **No `libtermux.so`** present — confirming the existing `com.foxdebug.acode.rk.exec.terminal`
+  plugin does NOT use Termux's pty; that gap is what our Step 4.2 plugin fills.
+
+### 5.4 Corrections to the prior plan (no hallucination)
+1. Acode's `config.xml` pins **`android-minSdkVersion=26`**, **`android-targetSdkVersion=36`**
+   — matches our stated target floor (Android 8 / API 26+). My earlier note saying
+   "Acode targets API 28" was wrong; that figure comes from Termux's `gradle.properties`
+   (a different project). Acode itself targets 36.
+2. Acode's CI uses **Java 21** (Temurin), not 17. The devcontainer was upgraded
+   to JDK 21 (commit `b4dd9e6`). Termux modules were re-verified to still build
+   green on JDK 21 (`BUILD SUCCESSFUL in 39s` after `:terminal-emulator:clean +
+   :test + :assembleRelease + :terminal-view:assembleRelease`).
+3. Acode's bundled terminal Cordova plugin is `src/plugins/terminal/` (plugin id
+   `com.foxdebug.acode.rk.exec.terminal`), NOT a separately npm-installed module
+   as I had previously believed. The new plugin we'll add at Step 4.2 must use a
+   **different plugin-id** to avoid colliding with the existing one. Candidate id:
+   `com.foxdebug.acode.rk.exec.terminal.termux` (or namespace under
+   `acode.termux`). Final name TBD at 4.2.
+4. The "rspack" bundler Acode uses is **rspack 2.0.3** (verified). Earlier
+   discussion mentioned "rspack build" generically; version pinned here.
+
+### 5.5 What this proves
+- The **entire Acode → APK pipeline runs end-to-end inside our Codespace** with the
+  full Cordova platform + 19 plugins + Rspack + Gradle stack. ~7 min wall time,
+  ~2 GB incremental disk. There is nothing blocking us from doing APK builds here
+  on demand.
+- A single codespace-toolchain (JDK 21, Node 22, Android SDK 36 / NDK 29) builds
+  BOTH upstreams cleanly — no per-project JDK juggling needed. The devcontainer
+  `postCreateCommand` re-provisions this toolchain on fresh codespaces
+  idempotently.
+
+## 6. Next: Step 4.2 — scaffold `acode-terminal.termux` Cordova plugin
+
+With Acode + Termux both verified buildable, Step 4.2 is to:
+1. Add a new sibling plugin folder under `src/plugins/<newname>/` (avoiding conflict
+   with existing `terminal`). Plugin id proposed: `com.foxdebug.acode.rk.exec.terminal.termux`
+   — final name during implementation.
+2. Inside that plugin: vendor the two prebuilt Termux AARs
+   (`terminal-emulator-release.aar`, `terminal-view-release.aar`) and the per-ABI
+   `libtermux.so` (currently Acode ships 3 ABIs, so we need at minimum `arm64-v8a`
+   for dev and add `armeabi-v7a` + `x86_64` for release).
+3. Write the Cordova bridge Java (`AcodeTerminalPlugin extends CordovaPlugin`)
+   instantiating `TerminalSession` + mounting a `TerminalView` overlay above the
+   WebView; expose JS API for `mount()`, `send()`, `resize()`, `close()`.
+4. Edit Acode's `config.xml` (`<preference>`, `<feature>` registration) and add a
+   SPA sidebar entry that calls the plugin.
+5. Rebuild via `npm run build paid dev apk` and verify `libtermux.so` ends up in
+   `lib/*/` of the emitted APK and the bundled Java classes are in the APK's DEX.
+
+Critical unknown to resolve at 4.2 (not at design time): whether `/system/bin/sh`
+via Termux's `createSubprocess()` JNI call runs without root on a non-roted Android
+within Acode's WebView process. The fallback (Approach B: intent bridge to a
+separate Termux install) gives us a graceful degradation path.
