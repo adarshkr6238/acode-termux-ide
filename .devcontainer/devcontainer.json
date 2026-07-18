@@ -8,11 +8,11 @@
       "installMaven": false,
       "installGradle": true
     },
-    "ghcr.io/devcontainers/features/node:1": { "version": "20" },
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers/features/sshd:1": { "version": "latest" }
   },
-  "postCreateCommand": "bash -lc 'echo POSTCREATE_OK; node --version; java -version 2>&1; gradle --version 2>&1 | head; gh auth status'",
+  "postCreateCommand": "bash -lc 'source ~/.acode-env 2>/dev/null; echo POSTCREATE_OK; node --version; java -version 2>&1; gradle --version 2>&1 | grep ^Gradle; gh auth status 2>&1 | grep -i logged; pi --version'",
   "remoteEnv": {
     "ANDROID_HOME": "/workspaces/acode-termux-ide/.android-sdk"
   },
