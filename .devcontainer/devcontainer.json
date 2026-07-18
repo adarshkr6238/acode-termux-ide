@@ -11,14 +11,9 @@
     "ghcr.io/devcontainers/features/node:1": { "version": "20" },
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
-  "postCreateCommand": "bash -lc 'node --version; java -version 2>&1; gradle --version 2>&1 | head; gh auth status'",
+  "postCreateCommand": "bash -lc 'echo POSTCREATE_OK; node --version; java -version 2>&1; gradle --version 2>&1 | head; gh auth status'",
   "remoteEnv": {
     "ANDROID_HOME": "/workspaces/acode-termux-ide/.android-sdk"
-  },
-  "hostRequirements": {
-    "cpus": 4,
-    "memory": "16gb",
-    "storage": "64gb"
   },
   "customizations": {
     "vscode": { "extensions": ["vscjava.vscode-java-pack"] }
