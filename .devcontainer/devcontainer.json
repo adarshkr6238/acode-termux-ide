@@ -12,7 +12,7 @@
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers/features/sshd:1": { "version": "latest" }
   },
-  "postCreateCommand": "bash -lc 'source ~/.acode-env 2>/dev/null; echo POSTCREATE_OK; node --version; java -version 2>&1; gradle --version 2>&1 | grep ^Gradle; gh auth status 2>&1 | grep -i logged; pi --version'",
+  "postCreateCommand": "bash -lc 'npm install -g @earendil-works/pi-coding-agent@latest 2>&1 | tail -3; source ~/.acode-env 2>/dev/null; echo POSTCREATE_OK; node --version; java -version 2>&1; gradle --version 2>&1 | grep ^Gradle; gh auth status 2>&1 | grep -i logged; pi --version 2>&1 | head -1'",
   "remoteEnv": {
     "ANDROID_HOME": "/workspaces/acode-termux-ide/.android-sdk"
   },
