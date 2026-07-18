@@ -1,0 +1,10 @@
+[submodule "upstream/Acode"]
+	path = upstream/Acode
+	url = https://github.com/Acode-Foundation/Acode.git
+	branch = main
+	shallow = true
+[submodule "upstream/Termux"]
+	path = upstream/Termux
+	url = https://github.com/termux/termux-app.git
+	branch = master
+	shallow = true
