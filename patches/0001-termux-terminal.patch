@@ -206157,10 +206157,10 @@ index 0000000..33b9595
 +</plugin>
 diff --git a/src/plugins/termux-terminal/src/android/com/foxdebug/acode/rk/exec/terminal/termux/TermuxEnvironment.java b/src/plugins/termux-terminal/src/android/com/foxdebug/acode/rk/exec/terminal/termux/TermuxEnvironment.java
 new file mode 100644
-index 0000000..8512053
+index 0000000..37b0b00
 --- /dev/null
 +++ b/src/plugins/termux-terminal/src/android/com/foxdebug/acode/rk/exec/terminal/termux/TermuxEnvironment.java
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,413 @@
 +package com.foxdebug.acode.rk.exec.terminal.termux;
 +
 +import android.content.Context;
@@ -206298,13 +206298,12 @@ index 0000000..8512053
 +        }
 +
 +        File filesDir = context.getFilesDir();
++        ensureDir(filesDir);
 +        File termuxDir = hostFilesDir(context);
 +        File staging = new File(filesDir, "termux-usr-staging");
 +        deleteRecursive(staging);
 +        deleteRecursive(termuxDir);
-+        if (!staging.mkdirs()) {
-+            throw new IOException("Cannot create " + staging.getAbsolutePath());
-+        }
++        ensureDir(staging);
 +
 +        final byte[] buffer = new byte[8192];
 +        final List<String[]> symlinks = new ArrayList<>();
@@ -206374,33 +206373,52 @@ index 0000000..8512053
 +        }
 +
 +        File usrDir = new File(termuxDir, "usr");
-+        File termuxParent = termuxDir.getParentFile();
-+        if (termuxParent != null && !termuxParent.exists() && !termuxParent.mkdirs()) {
-+            throw new IOException("Cannot create " + termuxParent.getAbsolutePath());
-+        }
++        ensureDir(termuxDir);
 +        if (!staging.renameTo(usrDir)) {
 +            throw new IOException("Cannot move Termux prefix to " + usrDir.getAbsolutePath());
 +        }
-+        if (!hostHomeDir(context).mkdirs() && !hostHomeDir(context).exists()) {
-+            throw new IOException("Cannot create Termux home");
++        ensureDir(hostHomeDir(context));
++        ensureDir(new File(hostFilesDir(context), "tmp"));
++        ensureDir(new File(hostFilesDir(context), "rootfs"));
++    }
++
++    /**
++     * Create a directory. An existing directory is fine. A leftover file or
++     * broken symlink on the path is removed first. If creation fails, the
++     * error includes the reason and free space so the cause is visible.
++     */
++    private static void ensureDir(File dir) throws IOException {
++        if (dir.isDirectory()) return;
++        if (dir.exists()) {
++            deleteRecursive(dir);
 +        }
-+        if (!new File(hostFilesDir(context), "tmp").mkdirs()
-+                && !new File(hostFilesDir(context), "tmp").exists()) {
-+            throw new IOException("Cannot create Termux tmp");
++        if (dir.mkdirs() || dir.isDirectory()) return;
++        try {
++            Os.mkdir(dir.getAbsolutePath(), 0700);
++            if (dir.isDirectory()) return;
++        } catch (ErrnoException e) {
++            if (dir.isDirectory()) return;
++            String parentInfo = "";
++            File parent = dir.getParentFile();
++            if (parent != null) {
++                parentInfo = " (parent exists=" + parent.exists()
++                        + ", writable=" + parent.canWrite()
++                        + ", free bytes=" + parent.getUsableSpace() + ")";
++            }
++            throw new IOException("Cannot create " + dir.getAbsolutePath() + parentInfo
++                    + ": " + e.getMessage(), e);
 +        }
-+        if (!new File(hostFilesDir(context), "rootfs").mkdirs()
-+                && !new File(hostFilesDir(context), "rootfs").exists()) {
-+            throw new IOException("Cannot create Termux rootfs");
-+        }
++        throw new IOException("Cannot create " + dir.getAbsolutePath());
 +    }
 +
 +    private static void deleteRecursive(File file) {
-+        if (file == null || !file.exists()) return;
-+        if (file.isDirectory() && !isSymlink(file)) {
-+            File[] children = file.listFiles();
-+            if (children != null) {
-+                for (File child : children) deleteRecursive(child);
-+            }
++        if (file == null) return;
++        // delete() removes files and symlinks (also broken ones). For a
++        // non-empty directory it fails, so clear the children first.
++        if (file.delete()) return;
++        File[] children = file.listFiles();
++        if (children != null) {
++            for (File child : children) deleteRecursive(child);
 +        }
 +        file.delete();
 +    }
